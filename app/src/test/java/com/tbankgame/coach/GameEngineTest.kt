@@ -22,9 +22,11 @@ class GameEngineTest {
         assertEquals(CardNumbers.of(5, 5, 5, 5), rec.card)
         assertEquals(2, rec.row)
         assertEquals(2, rec.col)
-        assertEquals(2, rec.captures)
-        assertEquals(9, rec.myCellsAfter)
-        assertEquals(0, rec.enemyCellsAfter)
+        // Magic ball only touches the cucumber above it (5 > 3): the bunny
+        // at bottom-left is NOT adjacent (the unicorn sits between them).
+        assertEquals(1, rec.captures)
+        assertEquals(8, rec.myCellsAfter)
+        assertEquals(1, rec.enemyCellsAfter)
         assertTrue(rec.explanation.contains("Магический шар"))
     }
 

@@ -94,7 +94,9 @@ object ManualState {
      * Demo position reconstructed from the last match screenshot:
      * score 6:2 on the field, we hold onion / tiger / magic ball,
      * bottom-right cell is empty. Correct play: magic ball (5/5/5/5)
-     * into the bottom-right cell captures both enemy cards.
+     * into the bottom-right cell captures the cucumber above it (5 > 3),
+     * making the score 8:1 (the bunny stays: the unicorn is between it
+     * and the bottom-right cell, so it is not adjacent).
      */
     fun demoBoard(): List<PlacedCell?> = listOf(
         PlacedCell(CardNumbers.of(1, 4, 1, 4), Owner.ME),      // frog
