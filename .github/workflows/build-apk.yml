@@ -56,8 +56,9 @@ jobs:
       - name: Publish build errors as annotations (tests)
         if: failure()
         run: |
-          awk '/What went wrong/{flag=1; c=0} flag{print; c++} c>30{exit}' /tmp/build.log | while IFS= read -r line; do echo "::error::WW: $line"; done || true
-          grep -E "(e: file|\.kt:[0-9]+|error:|FAILED|AssertionError|expected:|but was:|Unresolved reference|Type mismatch|Cannot access|overload resolution)" /tmp/build.log | head -60 | while IFS= read -r line; do echo "::error::$line"; done || true
+          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee /tmp/stack.log || true
+          grep -E "(Caused by|e: file|\.kt:[0-9]+|error:|Compilation error|Exception)" /tmp/stack.log | head -80 | while IFS= read -r line; do echo "::error::ST: $line"; done || true
+          tail -n 50 /tmp/stack.log | while IFS= read -r line; do echo "::error::TAIL: $line"; done || true
 
       - name: Assemble debug APK
         run: |
