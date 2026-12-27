@@ -49,10 +49,26 @@ jobs:
           echo "$SDK_DIR/build-tools/34.0.0" >> "$GITHUB_PATH"
 
       - name: Unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon 2>&1 | tee /tmp/build.log
+
+      - name: Publish build errors as annotations (tests)
+        if: failure()
+        run: |
+          grep -E "(^e: |error:|FAILED|What went wrong|AssertionError|expected:|but was:|> Task)" /tmp/build.log | head -120 | while IFS= read -r line; do echo "::error::$line"; done || true
+          tail -60 /tmp/build.log | while IFS= read -r line; do echo "::error::TAIL: $line"; done || true
 
       - name: Assemble debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug --no-daemon 2>&1 | tee /tmp/build.log
+
+      - name: Publish build errors as annotations (assemble)
+        if: failure()
+        run: |
+          grep -E "(^e: |error:|FAILED|What went wrong|AssertionError|expected:|but was:|> Task)" /tmp/build.log | head -120 | while IFS= read -r line; do echo "::error::$line"; done || true
+          tail -60 /tmp/build.log | while IFS= read -r line; do echo "::error::TAIL: $line"; done || true
 
       - name: Rename APK
         run: |
