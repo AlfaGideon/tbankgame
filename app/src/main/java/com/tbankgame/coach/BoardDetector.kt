@@ -20,6 +20,7 @@ data class DetectedHandCard(val numbers: CardNumbers, val slot: Int, val digitsF
 data class DetectionResult(
     val board: List<PlacedCell?>,
     val hand: List<DetectedHandCard>,
+    val handLayoutCount: Int,
     val seenEnemyCards: List<CardNumbers>,
     val ourTurn: Boolean?,
     val occupiedCells: Int,
@@ -214,6 +215,7 @@ object BoardDetector {
 
         // ---- Hand: try 3, 2 and 1 card layouts, keep the best-scoring one ----
         var bestHand: List<DetectedHandCard> = emptyList()
+        var bestHandLayoutCount = 3
         var bestScore = -1
         for (count in listOf(3, 2, 1)) {
             val slotNorms = (0 until count).map { layout.handSlotRect(it, count) }
@@ -260,6 +262,7 @@ object BoardDetector {
         return DetectionResult(
             board = board,
             hand = bestHand,
+            handLayoutCount = bestHandLayoutCount,
             seenEnemyCards = seenEnemy,
             ourTurn = ourTurn,
             occupiedCells = occupied,

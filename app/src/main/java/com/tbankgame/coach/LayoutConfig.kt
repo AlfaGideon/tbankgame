@@ -42,10 +42,10 @@ class LayoutConfig(
         val bw = b.right - b.left
         val bh = b.bottom - b.top
         // Outer padding + inter-cell gaps, proportional to the board.
-        val padX = bw * 0.008f
-        val padY = bh * 0.010f
-        val gapX = bw * 0.009f
-        val gapY = bh * 0.011f
+        val padX = bw * 0.022f
+        val padY = bh * 0.011f
+        val gapX = bw * 0.011f
+        val gapY = bh * 0.012f
         val innerL = b.left + padX
         val innerT = b.top + padY
         val innerW = bw - 2 * padX
@@ -67,19 +67,19 @@ class LayoutConfig(
 
     fun handSlotRect(slot: Int, count: Int): NormRect {
         val (center, width) = when (count.coerceIn(1, 3)) {
-            1 -> 0.500f to 0.270f
-            2 -> (if (slot == 0) 0.365f else 0.635f) to 0.270f
+            1 -> 0.500f to 0.250f
+            2 -> (if (slot == 0) 0.365f else 0.635f) to 0.250f
             else -> when (slot) {
-                0 -> 0.232f to 0.252f
-                1 -> 0.507f to 0.252f
-                else -> 0.782f to 0.252f
+                0 -> 0.230f to 0.246f
+                1 -> 0.500f to 0.246f
+                else -> 0.770f to 0.246f
             }
         }
         val base = NormRect(
             left = center - width / 2f,
-            top = 0.827f,
+            top = 0.832f,
             right = center + width / 2f,
-            bottom = 0.952f
+            bottom = 0.932f
         )
         return shifted(base, handShiftX, handShiftY)
     }
