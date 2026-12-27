@@ -56,8 +56,8 @@ jobs:
       - name: Publish build errors as annotations (tests)
         if: failure()
         run: |
-          grep -E "(^e: |error:|FAILED|What went wrong|AssertionError|expected:|but was:|> Task)" /tmp/build.log | head -120 | while IFS= read -r line; do echo "::error::$line"; done || true
-          tail -60 /tmp/build.log | while IFS= read -r line; do echo "::error::TAIL: $line"; done || true
+          awk '/What went wrong/{flag=1; c=0} flag{print; c++} c>30{exit}' /tmp/build.log | while IFS= read -r line; do echo "::error::WW: $line"; done || true
+          grep -E "(^e: |error:|FAILED|AssertionError|expected:|but was:)" /tmp/build.log | head -60 | while IFS= read -r line; do echo "::error::$line"; done || true
 
       - name: Assemble debug APK
         run: |
@@ -67,8 +67,8 @@ jobs:
       - name: Publish build errors as annotations (assemble)
         if: failure()
         run: |
-          grep -E "(^e: |error:|FAILED|What went wrong|AssertionError|expected:|but was:|> Task)" /tmp/build.log | head -120 | while IFS= read -r line; do echo "::error::$line"; done || true
-          tail -60 /tmp/build.log | while IFS= read -r line; do echo "::error::TAIL: $line"; done || true
+          awk '/What went wrong/{flag=1; c=0} flag{print; c++} c>30{exit}' /tmp/build.log | while IFS= read -r line; do echo "::error::WW: $line"; done || true
+          grep -E "(^e: |error:|FAILED|AssertionError|expected:|but was:)" /tmp/build.log | head -60 | while IFS= read -r line; do echo "::error::$line"; done || true
 
       - name: Rename APK
         run: |
