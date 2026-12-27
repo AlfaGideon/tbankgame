@@ -1,0 +1,10 @@
+*.iml
+.gradle/
+local.properties
+/.idea/
+build/
+app/build/
+crowdin.properties
+# Built APKs are delivered via GitHub Actions artifacts / Releases,
+# and a copy may be placed in dist/ for convenience.
+!dist/*.apk
