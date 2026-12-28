@@ -158,7 +158,9 @@ class GameEngineTest {
         board[4] = PlacedCell(CardNumbers.of(2, 2, 2, 2), Owner.ENEMY)
         val hand = listOf(
             CardNumbers.of(3, 1, 1, 1), // captures centre from below, then gets knocked out
-            CardNumbers.of(1, 4, 4, 4)  // strong card, safe in a top corner
+            // Strong card: every capturing placement exposes a weak edge,
+            // but the bottom-right corner (top=4, left=4) is fully safe.
+            CardNumbers.of(4, 1, 1, 4)
         )
         val rec = GameEngine.recommend(
             board, hand,
@@ -168,6 +170,8 @@ class GameEngineTest {
         rec!!
         assertEquals(1, rec.handIndex)
         assertEquals(0, rec.captures)
+        assertEquals(2, rec.row)
+        assertEquals(2, rec.col)
         assertTrue(rec.safeAgainstKnown)
         assertTrue(rec.vulnerableDirections.isEmpty())
     }
