@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Three tilted cards: green, blue and purple, like card rarities in the game -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#2E9E63"
+        android:pathData="M22,34 L46,26 L54,58 L30,66 Z" />
+    <path
+        android:fillColor="#2F7FE0"
+        android:pathData="M46,24 L72,32 L64,66 L38,58 Z" />
+    <path
+        android:fillColor="#8E44C9"
+        android:pathData="M38,58 L64,66 L56,90 L30,82 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M50,40 m-6,0 a6,6 0 1,1 12,0 a6,6 0 1,1 -12,0" />
+    <path
+        android:fillColor="#2A0A4A"
+        android:pathData="M47,37 h6 v6 h-6 Z" />
+</vector>

@@ -1,0 +1,117 @@
+name: Build APK
+
+on:
+  push:
+    branches:
+      - "**"
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      # GitHub ubuntu runners already ship an Android SDK; install the
+      # exact packages we need with its sdkmanager (no extra action required).
+      - name: Install Android SDK packages
+        run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          if [ -z "$SDK_DIR" ] || [ ! -d "$SDK_DIR" ]; then
+            for d in /usr/local/lib/android/sdk /opt/android-sdk "$HOME/Android/Sdk" "$HOME/android-sdk"; do
+              if [ -d "$d" ]; then SDK_DIR="$d"; break; fi
+            done
+          fi
+          echo "Using SDK_DIR=$SDK_DIR"
+          ls "$SDK_DIR" || true
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-34" "build-tools;34.0.0" "platform-tools"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/build-tools/34.0.0" >> "$GITHUB_PATH"
+
+      - name: Unit tests
+        run: |
+          set -o pipefail
+          ./gradlew :app:testDebugUnitTest --no-daemon 2>&1 | tee /tmp/build.log
+
+      - name: Publish build errors as annotations (tests)
+        if: failure()
+        run: |
+          grep -h -o 'message="[^"]*"' app/build/test-results/testDebugUnitTest/*.xml 2>/dev/null | head -30 | while IFS= read -r line; do echo "::error::TEST: $line"; done || true
+          ./gradlew :app:compileDebugKotlin --no-daemon --stacktrace 2>&1 | tee /tmp/stack.log || true
+          grep -E "(Caused by|e: file|\.kt:[0-9]+|error:|Compilation error|Exception)" /tmp/stack.log | head -80 | while IFS= read -r line; do echo "::error::ST: $line"; done || true
+          tail -n 50 /tmp/stack.log | while IFS= read -r line; do echo "::error::TAIL: $line"; done || true
+
+      - name: Assemble debug APK
+        run: |
+          set -o pipefail
+          ./gradlew :app:assembleDebug --no-daemon 2>&1 | tee /tmp/build.log
+
+      - name: Publish build errors as annotations (assemble)
+        if: failure()
+        run: |
+          awk '/What went wrong/{flag=1; c=0} flag{print; c++} c>30{exit}' /tmp/build.log | while IFS= read -r line; do echo "::error::WW: $line"; done || true
+          grep -E "(e: file|\.kt:[0-9]+|error:|FAILED|AssertionError|expected:|but was:|Unresolved reference|Type mismatch|Cannot access|overload resolution)" /tmp/build.log | head -60 | while IFS= read -r line; do echo "::error::$line"; done || true
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/tbank-coach.apk
+          ls -lh dist/
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tbank-coach-apk
+          path: dist/tbank-coach.apk
+          if-no-files-found: error
+
+      # Manual runs only: commit the built APK back to this branch so it can
+      # be picked up with a normal git pull (artifact downloads may be blocked
+      # in some networks). GITHUB_TOKEN pushes do not retrigger workflows.
+      - name: Commit APK back to branch
+        if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add dist/tbank-coach.apk
+          if git diff --cached --quiet; then
+            echo "APK unchanged, nothing to commit"
+          else
+            git commit -m "APK: собранная версия для установки [skip ci]"
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
+
+      - name: Publish GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/tbank-coach.apk
+          name: Т-тренер карт ${{ github.ref_name }}
+          body: |
+            APK помощника для матча 3×3: захват экрана + OCR, рекомендация лучшей
+            карты из трёх нижних и клетки для хода, ручной режим без захвата экрана.
+
+            Установка: скачать tbank-coach.apk, разрешить установку из неизвестных
+            источников и открыть файл. Подписан отладочным ключом (личное устройство).
