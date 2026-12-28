@@ -35,18 +35,12 @@ class ManualActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Start from the screenshot demo position so the screen is not empty;
-        // the user can reset it with one tap.
+        // Restore the last manually entered position, if there is one.
         if (ManualState.hasSavedState(this)) {
             val savedBoard = ManualState.loadBoard(this)
             val savedHand = ManualState.loadHand(this)
             for (i in 0..8) board[i] = savedBoard[i]
             for (i in 0..2) hand[i] = savedHand[i]
-        } else {
-            val demo = ManualState.demoBoard()
-            for (i in 0..8) board[i] = demo[i]
-            val demoHand = ManualState.demoHand()
-            for (i in 0..2) hand[i] = demoHand[i]
         }
 
         val root = LinearLayout(this).apply {
@@ -64,8 +58,7 @@ class ManualActivity : Activity() {
         root.addView(TextView(this).apply {
             text = "Нажмите на клетку поля: пустая → ваша → соперника. " +
                 "Удерживайте клетку, чтобы изменить числа на гранях. " +
-                "Нажмите на карту руки, чтобы ввести её числа (порядок: верх / право / низ / лево). " +
-                "Сейчас загружена демо-позиция 6:2 со скриншота."
+                "Нажмите на карту руки, чтобы ввести её числа (порядок: верх / право / низ / лево)."
             textSize = 13f
             setTextColor(Color.parseColor("#EDE7F6"))
             setPadding(0, dp(6f), 0, dp(6f))
@@ -123,14 +116,6 @@ class ManualActivity : Activity() {
 
         root.addView(actionButton("Рассчитать лучший ход", "#2E7D32") { calculate() })
         root.addView(actionButton("Показать подсказку на экране игры", "#EF6C00") { showOnGame() })
-        root.addView(actionButton("Загрузить демо-позицию (6:2)", "#1565C0") {
-            val demo = ManualState.demoBoard()
-            for (i in 0..8) board[i] = demo[i]
-            val demoHand = ManualState.demoHand()
-            for (i in 0..2) hand[i] = demoHand[i]
-            refreshAll()
-            toast("Загружена демо-позиция")
-        })
         root.addView(actionButton("Сбросить поле и руку", "#37474F") {
             for (i in 0..8) board[i] = null
             for (i in 0..2) hand[i] = null

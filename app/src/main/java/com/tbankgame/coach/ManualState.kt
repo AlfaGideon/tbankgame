@@ -90,34 +90,6 @@ object ManualState {
     fun hasSavedState(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(KEY_BOARD)
 
-    /**
-     * Demo position reconstructed from the last match screenshot:
-     * score 6:2 on the field, we hold onion / tiger / magic ball,
-     * bottom-right cell is empty. Correct play: magic ball (5/5/5/5)
-     * into the bottom-right cell captures the cucumber above it (5 > 3),
-     * making the score 8:1 (the bunny stays: the unicorn is between it
-     * and the bottom-right cell, so it is not adjacent).
-     */
-    fun demoBoard(): List<PlacedCell?> = listOf(
-        PlacedCell(CardNumbers.of(1, 4, 1, 4), Owner.ME),      // frog
-        PlacedCell(CardNumbers.of(3, 1, 2, 4), Owner.ME),      // bird
-        PlacedCell(CardNumbers.of(1, 1, 3, 3), Owner.ME),      // clover
-        PlacedCell(CardNumbers.of(2, 2, 4, 2), Owner.ME),      // broccoli
-        PlacedCell(CardNumbers.of(5, 2, 1, 3), Owner.ME),      // slimes
-        PlacedCell(CardNumbers.of(2, 3, 3, 2), Owner.ENEMY),   // cucumber
-        PlacedCell(CardNumbers.of(3, 2, 4, 1), Owner.ENEMY),   // bunny with dice
-        PlacedCell(CardNumbers.of(1, 2, 3, 2), Owner.ME),      // unicorn
-        null                                                    // bottom-right: empty
-    )
-
-    fun demoHand(): List<CardNumbers?> = listOf(
-        CardNumbers.of(2, 2, 2, 4), // onion
-        CardNumbers.of(3, 2, 2, 1), // tiger
-        CardNumbers.of(5, 5, 5, 5)  // magic ball
-    )
-
-    fun demoSeenEnemyCards(): List<CardNumbers> =
-        demoBoard().filter { it?.owner == Owner.ENEMY }.map { it!!.numbers }
 }
 
 /**

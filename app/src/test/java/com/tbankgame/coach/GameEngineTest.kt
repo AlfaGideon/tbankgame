@@ -8,12 +8,23 @@ import org.junit.Test
 
 class GameEngineTest {
 
+    // Position from the match screenshot (score 6:2, bottom-right empty,
+    // hand: onion / tiger / magic ball). Kept as a test fixture only.
+    private fun screenshotBoard(): List<PlacedCell?> =
+        ManualState.decodeBoard("B1414;B3124;B1133;B2242;B5213;R2332;R3241;B1232;.")
+
+    private fun screenshotHand(): List<CardNumbers?> =
+        ManualState.decodeHand("2224;3221;5555")
+
+    private fun screenshotSeenEnemyCards(): List<CardNumbers> =
+        screenshotBoard().filter { it?.owner == Owner.ENEMY }.map { it!!.numbers }
+
     /** Exact position from the last match screenshot (score 6:2, our turn). */
     @Test
-    fun demoPositionRecommendsMagicBallBottomRightCapturingTwo() {
-        val board = ManualState.demoBoard()
-        val hand = ManualState.demoHand().filterNotNull()
-        val rec = GameEngine.recommend(board, hand, ManualState.demoSeenEnemyCards())
+    fun screenshotPositionRecommendsMagicBallInBottomRightCorner() {
+        val board = screenshotBoard()
+        val hand = screenshotHand().filterNotNull()
+        val rec = GameEngine.recommend(board, hand, screenshotSeenEnemyCards())
 
         assertNotNull(rec)
         rec!!
@@ -177,11 +188,11 @@ class GameEngineTest {
     }
 
     @Test
-    fun demoMoveIsFullySafeWithNoExposedNeighbours() {
+    fun winningMoveIsFullySafeWithNoExposedNeighbours() {
         val rec = GameEngine.recommend(
-            ManualState.demoBoard(),
-            ManualState.demoHand().filterNotNull(),
-            ManualState.demoSeenEnemyCards()
+            screenshotBoard(),
+            screenshotHand().filterNotNull(),
+            screenshotSeenEnemyCards()
         )
         assertNotNull(rec)
         rec!!
@@ -195,12 +206,12 @@ class GameEngineTest {
 
     @Test
     fun manualEncodingRoundTrip() {
-        val board = ManualState.demoBoard()
+        val board = screenshotBoard()
         val encoded = ManualState.encodeBoard(board)
         val decoded = ManualState.decodeBoard(encoded)
         assertEquals(board, decoded)
 
-        val hand = ManualState.demoHand()
+        val hand = screenshotHand()
         assertEquals(hand, ManualState.decodeHand(ManualState.encodeHand(hand)))
     }
 }

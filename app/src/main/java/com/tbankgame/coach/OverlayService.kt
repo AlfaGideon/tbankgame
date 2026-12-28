@@ -6,7 +6,7 @@ import android.content.Intent
 import android.os.IBinder
 
 /**
- * Plain (non-foreground) service used for the manual/demo overlay:
+ * Plain (non-foreground) service used for the manual-mode overlay:
  * it only shows the highlight + panel, without any screen capture.
  * The recommendation is recomputed from the manually entered position.
  */

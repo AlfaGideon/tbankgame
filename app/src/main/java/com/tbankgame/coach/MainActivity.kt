@@ -23,13 +23,11 @@ import android.widget.Toast
 
 /**
  * Main screen: explains the game rules, asks for the two permissions
- * (overlay + screen capture), offers manual/demo modes and calibration.
+ * (overlay + screen capture), offers manual mode and calibration.
  */
 class MainActivity : Activity() {
 
     private lateinit var statusView: TextView
-    private lateinit var demoResultView: TextView
-    private lateinit var demoShowButton: Button
     private var layoutConfig: LayoutConfig = LayoutConfig()
 
     companion object {
@@ -104,36 +102,6 @@ class MainActivity : Activity() {
             startActivity(Intent(this, ManualActivity::class.java))
         })
 
-        root.addView(sectionTitle("Демо: позиция 6:2 со скриншота"))
-        root.addView(bodyText(
-            "На поле уже почти всё занято, внизу — лук, тигр и магический шар (5/5/5/5), " +
-                "пуста клетка «низ-справа». Правильно: шар в эту клетку — он захватит карту соперника сверху (5 > 3), счёт станет 8:1."
-        ))
-        root.addView(bigButton("Посчитать демо-позицию", "#2E7D32") {
-            ManualState.save(this, ManualState.demoBoard(), ManualState.demoHand())
-            OverlayService.refreshFromManual(this)
-            val rec = CoachRuntime.recommendation
-            demoResultView.text = rec?.explanation ?: "Не удалось посчитать демо."
-            demoResultView.visibility = View.VISIBLE
-            demoShowButton.visibility = View.VISIBLE
-        })
-        demoResultView = bodyText("").apply {
-            visibility = View.GONE
-            setTextColor(Color.parseColor("#A5D6A7"))
-        }
-        root.addView(demoResultView)
-        demoShowButton = bigButton("Показать подсветку демо поверх игры", "#EF6C00") {
-            if (!Settings.canDrawOverlays(this)) {
-                toast("Сначала выдайте разрешение «поверх других приложений» (шаг 1)")
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
-            } else {
-                OverlayService.refreshFromManual(this)
-                startService(Intent(this, OverlayService::class.java))
-                toast("Подсказка наложена. Переключитесь в игру — там жёлтые рамки.")
-                moveTaskToBack(true)
-            }
-        }.apply { visibility = View.GONE }
-        root.addView(demoShowButton)
 
         root.addView(sectionTitle("Калибровка сетки (если рамки не совпадают)"))
         root.addView(bodyText("Сдвиг в тысячных долях экрана. Обычно не требуется: сетка настроена по скриншотам 1080×2400."))
@@ -161,7 +129,7 @@ class MainActivity : Activity() {
                 "и цвет рамки: синяя — ваша карта, красная — соперника.\n" +
                 "3) Для каждой вашей карты и каждой пустой клетки он считает: сколько карт захватит ход, " +
                 "какой счёт станет, и не сможет ли соперник следующим ходом захватить у вас ещё больше. " +
-                "Лучший ход подсвечивается жёлтым, два запасных пишутся в панели.\n" +
+                "Лучший ход подсвечивается жёлтым, два запасных пишутся в панели. Сам виджет по умолчанию свёрнут в маленький квадрат: его можно перетаскивать пальцем по экрану, и анализ продолжается даже в свёрнутом виде. Нажмите на квадрат — развернётся панель с объяснением, кнопка ▾ сворачивает её обратно.\n" +
                 "4) Решение о ходе всегда принимаете вы — помощник ничего не нажимает сам."
         ))
         root.addView(bodyText(

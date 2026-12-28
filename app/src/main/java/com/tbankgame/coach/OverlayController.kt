@@ -6,15 +6,18 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import kotlin.math.abs
 
 /**
  * Draws the glowing highlight over (a) the recommended hand card and
@@ -122,18 +125,36 @@ class HighlightView(context: Context) : View(context) {
 }
 
 /**
- * Owns the two overlay windows: the highlight layer and the suggestion panel.
- * The panel sits in the free strip between the board and the hand cards.
+ * Owns the overlay windows:
+ *  - the highlight layer (glowing frames on the card and the cell),
+ *  - a SMALL SQUARE bubble (collapsed state, draggable, tap to expand),
+ *  - a compact expanded panel (draggable by its header, tap "▾" to collapse).
+ *
+ * Screen analysis (CaptureService) runs independently of the collapsed /
+ * expanded state: collapsing the widget never stops the analysis, the
+ * bubble just keeps showing the current recommendation number.
  */
 object OverlayController {
 
     private var highlightView: HighlightView? = null
     private var panelRoot: LinearLayout? = null
+    private var bubbleRoot: LinearLayout? = null
     private var titleView: TextView? = null
     private var bodyView: TextView? = null
     private var detailView: TextView? = null
     private var pauseButton: Button? = null
+    private var bubbleMainView: TextView? = null
+    private var bubbleSubView: TextView? = null
+    private var bubbleBackground: GradientDrawable? = null
     private var panelParams: WindowManager.LayoutParams? = null
+    private var bubbleParams: WindowManager.LayoutParams? = null
+
+    /** false = small square bubble only; true = expanded panel. */
+    private var expanded: Boolean = false
+    private var bubbleX: Int = -1
+    private var bubbleY: Int = -1
+    private var expandedX: Int = -1
+    private var expandedY: Int = -1
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pulseRunnable = object : Runnable {
@@ -144,6 +165,7 @@ object OverlayController {
     }
 
     fun isShowing(): Boolean = highlightView != null
+    fun isExpanded(): Boolean = expanded
 
     private fun dp(context: Context, value: Float): Int =
         (value * context.resources.displayMetrics.density).toInt()
@@ -154,6 +176,7 @@ object OverlayController {
         val metrics = context.resources.displayMetrics
         val screenW = metrics.widthPixels
         val screenH = metrics.heightPixels
+        val bubbleSize = dp(context, 62f)
 
         if (highlightView == null) {
             val hv = HighlightView(context)
@@ -171,13 +194,107 @@ object OverlayController {
             mainHandler.post(pulseRunnable)
         }
 
+        if (bubbleRoot == null) {
+            val bubbleBg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(context, 16f).toFloat()
+                setColor(Color.parseColor("#E61D0733"))
+                setStroke(dp(context, 2f), Color.parseColor("#FFEB3B"))
+            }
+            bubbleBackground = bubbleBg
+            val bubble = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(context, 2f), dp(context, 4f), dp(context, 2f), dp(context, 4f))
+                background = bubbleBg
+            }
+            val bubbleMain = TextView(context).apply {
+                text = "★"
+                textSize = 20f
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#FFEB3B"))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+            val bubbleSub = TextView(context).apply {
+                text = "···"
+                textSize = 11f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }
+            bubble.addView(bubbleMain)
+            bubble.addView(bubbleSub)
+            bubbleMainView = bubbleMain
+            bubbleSubView = bubbleSub
+
+            if (bubbleX < 0) {
+                bubbleX = (screenW - bubbleSize - dp(context, 12f)).coerceAtLeast(0)
+                bubbleY = (screenH * 0.42f).toInt()
+            }
+            val bParams = WindowManager.LayoutParams(
+                bubbleSize,
+                bubbleSize,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                android.graphics.PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = bubbleX
+                y = bubbleY
+            }
+            bubbleParams = bParams
+
+            // Drag the bubble around; a tap (no drag) expands the panel.
+            var downRawX = 0f
+            var downRawY = 0f
+            var startX = 0
+            var startY = 0
+            var moved = false
+            bubble.setOnTouchListener { _, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        startX = bParams.x
+                        startY = bParams.y
+                        moved = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX - downRawX).toInt()
+                        val dy = (event.rawY - downRawY).toInt()
+                        if (abs(dx) > dp(context, 6f) || abs(dy) > dp(context, 6f)) moved = true
+                        if (moved) {
+                            bParams.x = (startX + dx).coerceIn(0, maxOf(0, screenW - bubbleSize))
+                            bParams.y = (startY + dy).coerceIn(0, maxOf(0, screenH - bubbleSize))
+                            bubbleX = bParams.x
+                            bubbleY = bParams.y
+                            runCatching { wm.updateViewLayout(bubble, bParams) }
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved) setExpanded(context, true)
+                        true
+                    }
+                    else -> true
+                }
+            }
+            wm.addView(bubble, bParams)
+            bubbleRoot = bubble
+        }
+
         if (panelRoot == null) {
+            val panelWidth = (screenW * 0.92f).toInt()
+                .coerceAtMost(dp(context, 360f))
+                .coerceAtLeast(dp(context, 220f))
+
             val panel = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(context, 10f), dp(context, 8f), dp(context, 10f), dp(context, 8f))
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
-                    cornerRadius = dp(context, 16f).toFloat()
+                setPadding(dp(context, 10f), dp(context, 7f), dp(context, 10f), dp(context, 7f))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(context, 14f).toFloat()
                     setColor(Color.parseColor("#E61D0733"))
                     setStroke(dp(context, 1f), Color.parseColor("#8E6FD8"))
                 }
@@ -188,7 +305,8 @@ object OverlayController {
                 gravity = Gravity.CENTER_VERTICAL
             }
             val title = TextView(context).apply {
-                textSize = 15f
+                // flex width; this area is also the drag handle of the panel
+                textSize = 14f
                 setTextColor(Color.parseColor("#FFEB3B"))
                 setTypeface(typeface, android.graphics.Typeface.BOLD)
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -199,8 +317,8 @@ object OverlayController {
                     textSize = 13f
                     setTextColor(Color.WHITE)
                     setPadding(dp(context, 6f), dp(context, 2f), dp(context, 6f), dp(context, 2f))
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.RECTANGLE
                         cornerRadius = dp(context, 10f).toFloat()
                         setColor(Color.parseColor("#FF6F00"))
                     }
@@ -211,6 +329,7 @@ object OverlayController {
                     setOnClickListener { onClick() }
                 }
 
+            val collapseBtn = smallButton("▾") { setExpanded(context, false) }
             val pauseBtn = smallButton("⏸") {
                 CoachRuntime.capturePaused = !CoachRuntime.capturePaused
                 pauseButton?.text = if (CoachRuntime.capturePaused) "▶" else "⏸"
@@ -230,19 +349,20 @@ object OverlayController {
                 context.stopService(Intent(context, OverlayService::class.java))
             }
             header.addView(title)
+            header.addView(collapseBtn)
             header.addView(pauseBtn)
             header.addView(manualBtn)
             header.addView(closeBtn)
 
             val body = TextView(context).apply {
-                textSize = 13f
+                textSize = 12f
                 setTextColor(Color.parseColor("#F3EFFF"))
-                setPadding(0, dp(context, 4f), 0, 0)
+                setPadding(0, dp(context, 3f), 0, 0)
             }
             val detail = TextView(context).apply {
-                textSize = 11f
+                textSize = 10.5f
                 setTextColor(Color.parseColor("#C9B8F2"))
-                setPadding(0, dp(context, 3f), 0, 0)
+                setPadding(0, dp(context, 2f), 0, 0)
             }
             panel.addView(header)
             panel.addView(body)
@@ -251,32 +371,103 @@ object OverlayController {
             bodyView = body
             detailView = detail
 
-            val boardBottomNorm = CoachRuntime.lastLayout.boardRect().bottom
+            if (expandedX < 0) {
+                expandedX = ((screenW - panelWidth) / 2).coerceAtLeast(0)
+                expandedY = (screenH * (CoachRuntime.lastLayout.boardRect().bottom + 0.012f)).toInt()
+            }
             val params = WindowManager.LayoutParams(
-                (screenW * 0.96f).toInt(),
+                panelWidth,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 android.graphics.PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = (screenW * 0.02f).toInt()
-                y = (screenH * (boardBottomNorm + 0.012f)).toInt()
+                x = expandedX
+                y = expandedY
             }
             panelParams = params
-            wm.addView(panel, params)
-            panelRoot = panel
-        } else {
-            // Re-anchor under the (possibly recalibrated) board.
-            panelParams?.let { params ->
-                params.y = (screenH * (CoachRuntime.lastLayout.boardRect().bottom + 0.012f)).toInt()
-                panelRoot?.let { panel ->
-                    runCatching { wm.updateViewLayout(panel, params) }
+
+            // Drag the expanded panel by its header (title area).
+            var downRawX = 0f
+            var downRawY = 0f
+            var startX = 0
+            var startY = 0
+            header.setOnTouchListener { _, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downRawX = event.rawX
+                        downRawY = event.rawY
+                        startX = params.x
+                        startY = params.y
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX - downRawX).toInt()
+                        val dy = (event.rawY - downRawY).toInt()
+                        params.x = (startX + dx).coerceIn(0, maxOf(0, screenW - panelWidth))
+                        params.y = (startY + dy).coerceIn(0, maxOf(0, screenH - dp(context, 90f)))
+                        expandedX = params.x
+                        expandedY = params.y
+                        runCatching { wm.updateViewLayout(panel, params) }
+                        true
+                    }
+                    else -> true
                 }
             }
+
+            wm.addView(panel, params)
+            panelRoot = panel
+        } else if (!expanded) {
+            // Panel exists but is collapsed; nothing to re-anchor.
+        } else if (expandedX < 0) {
+            panelParams?.y =
+                (screenH * (CoachRuntime.lastLayout.boardRect().bottom + 0.012f)).toInt()
         }
+
+        applyExpandedVisibility()
         updateFromRuntime(context)
         highlightView?.invalidate()
+    }
+
+    private fun applyExpandedVisibility() {
+        panelRoot?.visibility = if (expanded) View.VISIBLE else View.GONE
+        bubbleRoot?.visibility = if (expanded) View.GONE else View.VISIBLE
+    }
+
+    @Synchronized
+    fun setExpanded(context: Context, toExpanded: Boolean) {
+        expanded = toExpanded
+        val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        val metrics = context.resources.displayMetrics
+        if (toExpanded) {
+            val p = panelParams
+            val root = panelRoot
+            if (p != null && root != null) {
+                if (expandedX < 0) {
+                    expandedX = p.x
+                    expandedY = (metrics.heightPixels *
+                        (CoachRuntime.lastLayout.boardRect().bottom + 0.012f)).toInt()
+                    p.y = expandedY
+                } else {
+                    p.x = expandedX
+                    p.y = expandedY
+                }
+                runCatching { wm.updateViewLayout(root, p) }
+            }
+        } else {
+            val b = bubbleParams
+            val root = bubbleRoot
+            if (b != null && root != null) {
+                if (bubbleX >= 0) {
+                    b.x = bubbleX
+                    b.y = bubbleY
+                }
+                runCatching { wm.updateViewLayout(root, b) }
+            }
+        }
+        applyExpandedVisibility()
+        updateFromRuntime(context)
     }
 
     @Synchronized
@@ -307,6 +498,32 @@ object OverlayController {
         detailView?.visibility = if (details.isEmpty()) View.GONE else View.VISIBLE
         detailView?.text = details.joinToString("\n")
         pauseButton?.text = if (paused) "▶" else "⏸"
+
+        // --- Collapsed bubble content (analysis keeps running meanwhile) ---
+        val bubbleBgColor: String
+        when {
+            paused -> {
+                bubbleMainView?.text = "⏸"
+                bubbleSubView?.text = "ПАУЗА"
+                bubbleBgColor = "#37474F"
+            }
+            rec != null -> {
+                bubbleMainView?.text = "★"
+                val capSuffix = if (rec.captures > 0) " +${rec.captures}" else ""
+                bubbleSubView?.text = "№${rec.handIndex + 1}$capSuffix"
+                bubbleBgColor = when {
+                    CoachRuntime.ourTurn == false -> "#4527A0"
+                    rec.safeAgainstKnown -> "#1B5E20"
+                    else -> "#E65100"
+                }
+            }
+            else -> {
+                bubbleMainView?.text = "★"
+                bubbleSubView?.text = "···"
+                bubbleBgColor = "#E61D0733"
+            }
+        }
+        bubbleBackground?.setColor(Color.parseColor(bubbleBgColor))
     }
 
     @Synchronized
@@ -314,13 +531,20 @@ object OverlayController {
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         highlightView?.let { runCatching { wm.removeView(it) } }
         panelRoot?.let { runCatching { wm.removeView(it) } }
+        bubbleRoot?.let { runCatching { wm.removeView(it) } }
         highlightView = null
         panelRoot = null
+        bubbleRoot = null
         titleView = null
         bodyView = null
         detailView = null
         pauseButton = null
+        bubbleMainView = null
+        bubbleSubView = null
+        bubbleBackground = null
         panelParams = null
+        bubbleParams = null
+        expanded = false
         mainHandler.removeCallbacks(pulseRunnable)
     }
 }
