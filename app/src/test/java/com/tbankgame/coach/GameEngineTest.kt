@@ -124,6 +124,72 @@ class GameEngineTest {
     }
 
     @Test
+    fun firstMoveOnEmptyBoardPicksSafeCardInCorner() {
+        // We move first on an empty board. The 4/4/4/4 card in a corner has
+        // only two exposed neighbours and every exposed edge is too strong
+        // for any known/proxy enemy card to knock it out next move.
+        val board = List<PlacedCell?>(9) { null }
+        val hand = listOf(
+            CardNumbers.of(1, 1, 1, 1),
+            CardNumbers.of(2, 2, 2, 2),
+            CardNumbers.of(4, 4, 4, 4)
+        )
+        val rec = GameEngine.recommend(board, hand)
+        assertNotNull(rec)
+        rec!!
+        assertEquals(2, rec.handIndex)
+        assertEquals(0, rec.captures)
+        assertTrue(rec.safeAgainstKnown)
+        assertTrue("vulnerable: ${rec.vulnerableDirections}", rec.vulnerableDirections.isEmpty())
+        assertEquals(2, rec.exposedDirections.size)
+        assertTrue(
+            "expected a corner, was row=${rec.row} col=${rec.col}",
+            rec.row != 1 && rec.col != 1
+        )
+        assertTrue(rec.explanation.contains("безопасное"))
+    }
+
+    @Test
+    fun safeMovePreferredOverUnsafeCapture() {
+        // Greedy capture of the centre with the weak-edged card would be
+        // knocked out immediately. Instead the engine keeps the strong card
+        // in a safe corner where no exposed edge can be beaten.
+        val board = MutableList<PlacedCell?>(9) { null }
+        board[4] = PlacedCell(CardNumbers.of(2, 2, 2, 2), Owner.ENEMY)
+        val hand = listOf(
+            CardNumbers.of(3, 1, 1, 1), // captures centre from below, then gets knocked out
+            CardNumbers.of(1, 4, 4, 4)  // strong card, safe in a top corner
+        )
+        val rec = GameEngine.recommend(
+            board, hand,
+            seenEnemyCards = listOf(CardNumbers.of(2, 2, 2, 2))
+        )
+        assertNotNull(rec)
+        rec!!
+        assertEquals(1, rec.handIndex)
+        assertEquals(0, rec.captures)
+        assertTrue(rec.safeAgainstKnown)
+        assertTrue(rec.vulnerableDirections.isEmpty())
+    }
+
+    @Test
+    fun demoMoveIsFullySafeWithNoExposedNeighbours() {
+        val rec = GameEngine.recommend(
+            ManualState.demoBoard(),
+            ManualState.demoHand().filterNotNull(),
+            ManualState.demoSeenEnemyCards()
+        )
+        assertNotNull(rec)
+        rec!!
+        // Bottom-right corner: neighbours are the captured cucumber above
+        // and our own unicorn on the left - nothing empty to attack from.
+        assertTrue(rec.exposedDirections.isEmpty())
+        assertTrue(rec.safeAgainstKnown)
+        assertTrue(rec.fullySafe)
+        assertEquals(99, rec.minSafetyMargin)
+    }
+
+    @Test
     fun manualEncodingRoundTrip() {
         val board = ManualState.demoBoard()
         val encoded = ManualState.encodeBoard(board)

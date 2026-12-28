@@ -109,6 +109,24 @@ data class Recommendation(
     val myCellsAfter: Int,
     val enemyCellsAfter: Int,
     val opponentBestReplyCaptures: Int,
+    /** Directions (0..3) in which the placed card faces a still-empty cell. */
+    val exposedDirections: List<Int> = emptyList(),
+    /**
+     * Exposed directions from which the opponent CAN capture the placed card
+     * on the next move: some known/proxy enemy card placed into that empty
+     * cell has a strictly greater facing edge than ours.
+     */
+    val vulnerableDirections: List<Int> = emptyList(),
+    /** True when no known/proxy enemy card can knock this card out next move. */
+    val safeAgainstKnown: Boolean = true,
+    /**
+     * True when the card cannot be knocked out by ANY card: either it has no
+     * empty neighbouring cells at all, or every exposed edge is 5 (the maximum
+     * edge value seen in the game, and capture requires strictly greater).
+     */
+    val fullySafe: Boolean = false,
+    /** Smallest (our edge - best enemy threat) over exposed directions; 99 if none exposed. */
+    val minSafetyMargin: Int = 99,
     val score: Double,
     val explanation: String,
     /** Top alternatives (shallow copies, their own alternatives are empty). */
@@ -214,19 +232,46 @@ object GameEngine {
                 else -> 0.0
             }
         }
-        // 5) Defence of the edges that face still-empty cells: a strong edge
-        //    there prevents the opponent from capturing us when they play there.
-        var vulnerableEdges = 0
+        // 5) SAFETY of the placed card - the user explicitly wants moves that
+        //    cannot be knocked out. Look at every edge facing a still-empty
+        //    cell: the opponent plays there next turn and captures us if any
+        //    of their known/proxy cards has a greater facing edge.
+        //    Corners normally win here: only 2 neighbours can be exposed,
+        //    versus 3 on an edge cell and 4 in the centre.
+        val threatCards = (seenEnemyCards + PROXY_CARDS).distinct()
+        fun threatIntoUs(dir: Int): Int =
+            threatCards.maxOfOrNull { it.edge(Dir.opposite(dir)) } ?: 0
+        val exposedDirections = mutableListOf<Int>()
+        val vulnerableDirections = mutableListOf<Int>()
+        var minSafetyMargin = 99
         for (dir in 0..3) {
             val nr = row + Dir.dr(dir)
             val nc = col + Dir.dc(dir)
             if (!inBoard(nr, nc)) continue
             if (after[idx(nr, nc)] != null) continue
+            exposedDirections.add(dir)
             val edge = card.edge(dir)
+            // Defence value of a strong edge toward an empty cell.
             score += edge * 2.0
-            if (edge <= 2) vulnerableEdges++
+            val threat = threatIntoUs(dir)
+            minSafetyMargin = minOf(minSafetyMargin, edge - threat)
+            if (threat > edge) vulnerableDirections.add(dir)
         }
-        score -= vulnerableEdges * 5.0
+        val safeAgainstKnown = vulnerableDirections.isEmpty()
+        val fullySafe = exposedDirections.isEmpty() ||
+            exposedDirections.all { dir -> card.edge(dir) >= 5 }
+        // Every exposed side is a door the opponent can attack through.
+        score -= exposedDirections.size * 12.0
+        // A door they can actually walk through next move is heavily punished:
+        // prefer a safe non-capturing move over a capture that gets knocked out.
+        score -= vulnerableDirections.size * 90.0
+        if (safeAgainstKnown) {
+            score += if (exposedDirections.isEmpty()) 80.0 else 60.0
+        }
+        if (fullySafe && exposedDirections.isNotEmpty()) score += 40.0
+        if (exposedDirections.isNotEmpty()) {
+            score += minSafetyMargin.coerceIn(-3, 3) * 4.0
+        }
         // 6) Position micro-bonuses: centre touches 4 neighbours, corners are
         //    the easiest cells to defend (only 2 neighbours).
         score += when {
@@ -260,6 +305,22 @@ object GameEngine {
             if (oppReply > 0 && !boardFullAfter) {
                 append("; соперник следующим ходом может захватить: $oppReply")
             }
+            // Safety verdict for the placed card itself.
+            when {
+                exposedDirections.isEmpty() ->
+                    append(". Место полностью безопасное: пустых соседних клеток нет — выбить карту неоткуда")
+                vulnerableDirections.isNotEmpty() -> {
+                    val dir = vulnerableDirections.first()
+                    append(
+                        ". Осторожно: грань ${Dir.whereRu(dir)} открыта (ваше число ${card.edge(dir)}) — " +
+                            "соперник может выбить карту с этого места"
+                    )
+                }
+                fullySafe ->
+                    append(". Место безопасное: все открытые грани — по 5, такую карту выбить нельзя")
+                else ->
+                    append(". Место безопасное: открытые грани закрыты сильными числами, выбить карту отсюда нельзя")
+            }
         }
 
         return Recommendation(
@@ -274,6 +335,11 @@ object GameEngine {
             myCellsAfter = myAfter,
             enemyCellsAfter = enemyAfter,
             opponentBestReplyCaptures = oppReply,
+            exposedDirections = exposedDirections.toList(),
+            vulnerableDirections = vulnerableDirections.toList(),
+            safeAgainstKnown = safeAgainstKnown,
+            fullySafe = fullySafe,
+            minSafetyMargin = minSafetyMargin,
             score = score,
             explanation = explanation
         )
